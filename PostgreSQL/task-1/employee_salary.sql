@@ -50,15 +50,44 @@ CREATE TABLE salary (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+SELECT*FROM salary;
+-- upadted code start
+CREATE TABLE salary_status (
+    id SERIAL PRIMARY KEY,
+    status_name VARCHAR(50) UNIQUE NOT NULL
+);
+SELECT*FROM salary_status;
 
-SELECT * FROM salary;
+INSERT INTO salary_status (status_name)
+VALUES 
+('Pending'),
+('Paid'),
+('Rejected');
+
+ALTER TABLE salary 
+ADD COLUMN gross NUMERIC(10,2),
+ADD column deduction NUMERIC(10,2),
+ADD column net NUMERIC(10,2),
+ADD COLUMN salary_year SMALLINT,
+ADD COLUMN salary_month_emp SMALLINT CHECK (salary_month_emp BETWEEN 1 AND 12),
+ADD COLUMN status_id INT REFERENCES salary_status(id);
+
 
 CREATE TABLE salary_component (
     id SERIAL PRIMARY KEY,
-    component_name VARCHAR(50) UNIQUE NOT NULL
+    component_name VARCHAR(50) UNIQUE NOT NULL,
 );
+SELECT*FROM salary_component;
+-- ALTER TABLE salary_component ADD COLUMN component_type VARCHAR(20) NOT NULL;
+ALTER TABLE salary_component ADD COLUMN component_type SMALLINT DEFAULT 1; COMMENT '1: Earning, 2: Deduction';
 
-SELECT * FROM salary_component;
+-- UPDATE salary_component SET component_type = 'earning'
+-- WHERE component_name IN ('Basic', 'HRA', 'Bonus');
+
+-- UPDATE salary_component SET component_type = 2
+-- WHERE component_name IN ('PF', 'Deduction');
+
+
 
 CREATE TABLE salary_details (
     id SERIAL PRIMARY key,
@@ -68,6 +97,31 @@ CREATE TABLE salary_details (
 );
 
 SELECT * FROM salary_details;
+
+-- updating the salary table data with newly added columns
+UPDATE salary s
+SET 
+    gross = sub.gross,
+    deduction = sub.deduction,
+    net = sub.net,
+    salary_year = EXTRACT(YEAR FROM s.salary_month),
+    salary_month_emp = EXTRACT(MONTH FROM s.salary_month),
+    status_id = 2
+FROM (
+    SELECT 
+        s.id,
+        SUM(CASE WHEN sc.component_type = 1 THEN sd.amount ELSE 0 END) AS gross,
+        SUM(CASE WHEN sc.component_type = 2 THEN sd.amount ELSE 0 END) AS deduction,
+        SUM(CASE 
+            WHEN sc.component_type = 1 THEN sd.amount 
+            ELSE -sd.amount 
+        END) AS net
+    FROM salary s
+    JOIN salary_details sd ON sd.salary_id = s.id
+    JOIN salary_component sc ON sc.id = sd.component_id
+    GROUP BY s.id
+) sub
+WHERE s.id = sub.id;
 
 --inserting the data
 -- company data details
@@ -441,197 +495,309 @@ VALUES (1, 1, 50000),
 
 SELECT * FROM salary_details;
 
---3.1. Employees List
-SELECT * FROM employee;
+-- --3.1. Employees List
+-- SELECT * FROM employee;
 
-SELECT id, first_name, last_name, email, role FROM employee;
+-- SELECT id, first_name, last_name, email, role FROM employee;
 
---3.2. Company list
-SELECT * FROM company;
+-- --3.2. Company list
+-- SELECT * FROM company;
 
---3.3. Salary list
-SELECT * FROM salary;
+-- --3.3. Salary list
+-- SELECT * FROM salary;
 
---3.4. Get Salary Details
-SELECT concat( e.first_name, ' ', e.last_name) as full_name, c.company_name, d.department_name,
- s.salary_month, sc.component_name, sd.amount
+-- --3.4. Get Salary Details
+-- SELECT concat( e.first_name, ' ', e.last_name) as full_name, c.company_name, d.department_name,
+--  s.salary_month, sc.component_name, sd.amount
+-- FROM employee e
+--     JOIN company c ON c.id = e.company_id 
+--     JOIN department d ON d.id = e.department_id
+--     JOIN salary s ON s.employee_id = e.id
+--     JOIN salary_details sd ON sd.salary_id = s.id
+--     JOIN salary_component sc ON sd.component_id = sc.id
+-- ORDER BY e.id, s.salary_month;
+
+-- --3.5. How many salary created total
+-- SELECT count(*) as total_salaries FROM salary;
+
+-- --3.6. How many total employees
+-- SELECT count(*) as total_employees FROM employee;
+
+-- --3.7. How many Total employees company wise
+-- SELECT count(e.id) as total_employees, c.company_name, c.industry
+-- FROM company c
+--     JOIN employee e ON e.company_id = c.id
+-- GROUP BY c.company_name, c.industry
+-- ORDER BY total_employees DESC;
+
+-- --4.1 Get Max Salary of employee
+-- SELECT CONCAT( e.first_name, ' ', e.last_name) AS full_name, s.employee_id, SUM(
+--         CASE
+--             WHEN sc.component_name = 'Deduction' THEN - sd.amount
+--             ELSE sd.amount
+--         END
+--     ) AS total_salary
+-- FROM salary s
+--     JOIN employee e ON e.id = s.employee_id
+--     JOIN salary_details sd ON s.id = sd.salary_id
+--     JOIN salary_component sc ON sd.component_id = sc.id
+-- GROUP BY s.employee_id, e.first_name, e.last_name
+-- ORDER BY total_salary DESC
+-- LIMIT 1;
+
+-- --4.2 Get List salary of employee
+-- SELECT concat( e.first_name, ' ', e.last_name ) as full_name, s.employee_id, sum(
+--         CASE
+--             WHEN sc.component_name = 'Deduction' THEN - sd.amount
+--             ELSE sd.amount
+--         END
+--     ) as total_salary
+-- FROM salary s
+--     JOIN employee e ON e.id = s.employee_id
+--     JOIN salary_details sd ON sd.salary_id = s.id
+--     JOIN salary_component sc ON sc.id = sd.component_id
+-- GROUP BY s.employee_id, e.first_name, e.last_name;
+
+-- --4.3 Salary component wise Min & Max Amount
+-- SELECT * FROM salary_component;
+
+-- SELECT sc.component_name, MIN(sd.amount), MAX(sd.amount)
+-- FROM salary_component sc
+--     JOIN salary_details sd ON sd.component_id = sc.id
+-- GROUP BY sc.component_name;
+
+-- --5.1 Total salary amount per employee (sum of all salaries)
+-- SELECT CONCAT( e.first_name, ' ', e.last_name ) AS full_name, s.employee_id, SUM(
+--         CASE
+--             WHEN sc.component_name = 'Deduction' THEN - sd.amount
+--             ELSE sd.amount
+--         END
+--     ) AS total_salary
+-- FROM employee e
+--     JOIN salary s ON e.id = s.employee_id
+--     JOIN salary_details sd ON sd.salary_id = s.id
+--     JOIN salary_component sc ON sc.id = sd.component_id
+-- GROUP BY s.employee_id, e.first_name, e.last_name;
+
+-- --5.2 Employees who have not received any salary yet
+-- SELECT CONCAT( e.first_name, ' ', e.last_name ) AS full_name, e.id AS employee_id
+-- FROM employee e
+--     LEFT JOIN salary s ON e.id = s.employee_id
+-- WHERE s.employee_id IS NULL;
+
+-- SELECT * FROM employee;
+
+-- --5.3 Average salary per company
+-- SELECT c.company_name, AVG(employee_salary.total_salary) as Avg_salary
+-- FROM company c
+--     JOIN employee e ON e.company_id = c.id
+--     JOIN salary s ON s.employee_id = e.id
+--     JOIN salary_details sd ON sd.salary_id = s.id
+--     JOIN salary_component sc ON sc.id = sd.component_id
+--     JOIN (
+--         SELECT s.employee_id, sum(
+--                 CASE
+--                     WHEN sc.component_name = 'Deduction' THEN - sd.amount
+--                     ELSE sd.amount
+--                 END
+--             ) as total_salary
+--         FROM salary s
+--             JOIN salary_details sd ON sd.salary_id = s.id
+--             JOIN salary_component sc ON sc.id = sd.component_id
+--         GROUP BY employee_id
+--     ) employee_salary ON employee_salary.employee_id = e.id
+-- GROUP BY c.company_name;
+-- --5.4 Top 3 highest paid employees (latest salary)
+-- SELECT CONCAT( e.first_name, ' ', e.last_name ) AS full_name, SUM(
+--         CASE
+--             WHEN sc.component_name = 'Deduction' THEN - sd.amount
+--             ELSE sd.amount
+--         END
+--     ) AS total_salary
+-- FROM salary s
+--     JOIN employee e ON e.id = s.employee_id
+--     JOIN salary_details sd ON sd.salary_id = s.id
+--     JOIN salary_component sc ON sc.id = sd.component_id
+-- WHERE s.id IN ( SELECT MAX(id) FROM salary
+--         GROUP BY employee_id )
+-- GROUP BY e.id, e.first_name, e.last_name
+-- ORDER BY total_salary DESC
+-- LIMIT 3;
+
+-- --5.5 Salary range (max - min) for each salary component
+-- SELECT sc.component_name, MAX(sd.amount) - MIN(sd.amount) AS salary_range
+-- FROM salary_details sd
+--     JOIN salary_component sc ON sc.id = sd.component_id
+-- GROUP BY sc.component_name;
+
+-- SELECT* from salary_details;
+-- SELECT*FROM salary;
+
+-- --5.6 Employees hired in last 6 months with their salary details
+-- SELECT e.id, concat( e.first_name, ' ', e.last_name ) as full_name, sum(
+--         CASE
+--             WHEN sc.component_name = 'Deduction' THEN - sd.amount
+--             ELSE sd.amount
+--         END
+--     ) as total_salary
+-- from employee e
+--     JOIN salary s ON s.employee_id = e.id
+--     JOIN salary_details sd ON sd.salary_id = s.id
+--     JOIN salary_component sc ON sc.id = sd.component_id
+-- WHERE e.join_date >= CURRENT_DATE - INTERVAL '6 Months'
+-- GROUP BY
+--     e.id, e.first_name, e.last_name;
+
+-- SELECT * FROM employee;
+-- --5.7 Companies with no employees
+-- SELECT c.id, c.company_name
+-- FROM company c
+--     LEFT JOIN employee e ON e.company_id = e.id
+-- WHERE e.id IS NULL;
+-- --5.8 Full salary breakdown for a specific employee (parameterized)
+-- SELECT s.employee_id, sc.component_name, sd.amount
+-- FROM salary s
+--     JOIN salary_details sd ON sd.salary_id = s.id
+--     JOIN salary_component sc ON sc.id = sd.component_id
+-- WHERE s.employee_id =:employee_id;
+
+-- --5.9 Year-wise salary count and total amount
+-- SELECT EXTRACT( YEAR FROM s.salary_month ) AS year,
+--     COUNT(DISTINCT s.id) AS salary_count,
+--     SUM(
+--         CASE
+--             WHEN sc.component_name = 'Deduction' THEN - sd.amount
+--             ELSE sd.amount
+--         END
+--     ) AS total_amount
+-- FROM salary s
+--     JOIN salary_details sd ON sd.salary_id = s.id
+--     JOIN salary_component sc ON sc.id = sd.component_id
+-- GROUP BY year
+-- ORDER BY year;
+-- --5.10 Employees earning more than average salary across all
+-- WITH employee_salary as (
+--     SELECT s.employee_id, sum( CASE
+--                     WHEN sc.component_name = 'Deduction' THEN - sd.amount
+--                     ELSE sd.amount
+--                 END
+--             ) as total_salary FROM salary s
+--             JOIN salary_details sd ON sd.salary_id = s.id
+--             JOIN salary_component sc ON sc.id = sd.component_id
+--         GROUP BY
+--             s.employee_id )
+-- SELECT e.id, concat( e.first_name, ' ', e.last_name) as full_name, es.total_salary
+-- FROM employee_salary es
+-- JOIN employee e ON e.id = es.employee_id
+-- WHERE es.total_salary > ( 
+--         SELECT avg(total_salary)
+--         from employee_salary );
+
+
+-- 3.1. Employees List
+SELECT*FROM employee;
+
+-- 3.2. Company list
+SELECT*from company;
+
+-- 3.3. Salary list
+SELECT*FROM salary;
+
+-- 3.4. Get Salary Details
+SELECT e.id,concat(e.first_name,' ',e.last_name) as full_name,c.company_name,d.department_name,s.salary_month,sc.component_name,sd.amount 
 FROM employee e
-    JOIN company c ON c.id = e.company_id 
-    JOIN department d ON d.id = e.department_id
-    JOIN salary s ON s.employee_id = e.id
-    JOIN salary_details sd ON sd.salary_id = s.id
-    JOIN salary_component sc ON sd.component_id = sc.id
-ORDER BY e.id, s.salary_month;
+JOIN company c on c.id = e.company_id
+JOIN department d on d.id = e.department_id
+JOIN salary s on s.employee_id = e.id
+JOIN salary_details sd on sd.salary_id = s.id
+JOIN salary_component sc on sc.id = sd.component_id
+ORDER BY e.id; 
 
---3.5. How many salary created total
-SELECT count(*) as total_salaries FROM salary;
+-- 3.5. How many salary created total
+SELECT count(*) as total_salary FROM salary;
 
---3.6. How many total employees
-SELECT count(*) as total_employees FROM employee;
+-- 3.6. How many total employees
+SELECT count(*) as Total_employees from  employee;
 
---3.7. How many Total employees company wise
-SELECT count(e.id) as total_employees, c.company_name, c.industry
-FROM company c
-    JOIN employee e ON e.company_id = c.id
-GROUP BY c.company_name, c.industry
-ORDER BY total_employees DESC;
+-- 3.7. How many Total employees company wise
+SELECT count(e.id) as total_employees, c.company_name,c.id,c.industry FROM employee e 
+JOIN company c on c.id = e.company_id
+GROUP BY c.company_name,c.id,c.industry;
 
---4.1 Get Max Salary of employee
-SELECT CONCAT( e.first_name, ' ', e.last_name) AS full_name, s.employee_id, SUM(
-        CASE
-            WHEN sc.component_name = 'Deduction' THEN - sd.amount
-            ELSE sd.amount
-        END
-    ) AS total_salary
-FROM salary s
-    JOIN employee e ON e.id = s.employee_id
-    JOIN salary_details sd ON s.id = sd.salary_id
-    JOIN salary_component sc ON sd.component_id = sc.id
-GROUP BY s.employee_id, e.first_name, e.last_name
-ORDER BY total_salary DESC
-LIMIT 1;
+-- 4.1 Get Max Salary of employee
+SELECT e.id,concat(e.first_name,' ',e.last_name) as full_name,max(s.net) as total_salary FROM employee e 
+JOIN salary s on s.employee_id = e.id
+GROUP BY e.id,e.first_name,e.last_name
+ORDER BY total_salary DESC LIMIT 1;
 
---4.2 Get List salary of employee
-SELECT concat( e.first_name, ' ', e.last_name ) as full_name, s.employee_id, sum(
-        CASE
-            WHEN sc.component_name = 'Deduction' THEN - sd.amount
-            ELSE sd.amount
-        END
-    ) as total_salary
-FROM salary s
-    JOIN employee e ON e.id = s.employee_id
-    JOIN salary_details sd ON sd.salary_id = s.id
-    JOIN salary_component sc ON sc.id = sd.component_id
-GROUP BY s.employee_id, e.first_name, e.last_name;
 
---4.3 Salary component wise Min & Max Amount
-SELECT * FROM salary_component;
+-- 4.2 Get List salary of employee
 
-SELECT sc.component_name, MIN(sd.amount), MAX(sd.amount)
-FROM salary_component sc
-    JOIN salary_details sd ON sd.component_id = sc.id
+SELECT e.id, concat(e.first_name,' ',e.last_name) as full_name,sum(s.net) as total_salary FROM employee e
+JOIN salary s on s.employee_id = e.id
+GROUP BY e.id,e.first_name,e.last_name;
+
+-- 4.3 Salary component wise Min & Max Amount
+
+SELECT sc.component_name, MIN(sd.amount) AS min_amount, MAX(sd.amount) AS max_amount FROM salary_details sd
+JOIN salary_component sc ON sc.id = sd.component_id
 GROUP BY sc.component_name;
 
---5.1 Total salary amount per employee (sum of all salaries)
-SELECT CONCAT( e.first_name, ' ', e.last_name ) AS full_name, s.employee_id, SUM(
-        CASE
-            WHEN sc.component_name = 'Deduction' THEN - sd.amount
-            ELSE sd.amount
-        END
-    ) AS total_salary
-FROM employee e
-    JOIN salary s ON e.id = s.employee_id
-    JOIN salary_details sd ON sd.salary_id = s.id
-    JOIN salary_component sc ON sc.id = sd.component_id
-GROUP BY s.employee_id, e.first_name, e.last_name;
+-- 5.1 Total salary amount per employee (sum of all salaries)
+SELECT concat(e.first_name,' ',e.last_name) AS full_name, SUM(s.net) AS total_salary FROM employee e
+JOIN salary s ON s.employee_id = e.id
+GROUP BY e.id;
 
---5.2 Employees who have not received any salary yet
-SELECT CONCAT( e.first_name, ' ', e.last_name ) AS full_name, e.id AS employee_id
-FROM employee e
-    LEFT JOIN salary s ON e.id = s.employee_id
-WHERE s.employee_id IS NULL;
+-- 5.2 Employees who have not received any salary yet
+SELECT  e.id,concat(e.first_name,' ',e.last_name)as full_name,s.id FROM employee e
+LEFT JOIN salary s ON s.employee_id = e.id
+WHERE s.id IS NULL;
 
-SELECT * FROM employee;
+-- 5.3 Average salary per company
+SELECT e.id,concat(e.first_name,' ',e.last_name) as full_name,c.company_name,AVG(s.net) as avg_salary FROM employee e
+JOIN company c on c.id = e.company_id
+JOIN salary s on e.id = s.employee_id
+GROUP BY e.id,c.company_name;
 
---5.3 Average salary per company
-SELECT c.company_name, AVG(employee_salary.total_salary) as Avg_salary
-FROM company c
-    JOIN employee e ON e.company_id = c.id
-    JOIN salary s ON s.employee_id = e.id
-    JOIN salary_details sd ON sd.salary_id = s.id
-    JOIN salary_component sc ON sc.id = sd.component_id
-    JOIN (
-        SELECT s.employee_id, sum(
-                CASE
-                    WHEN sc.component_name = 'Deduction' THEN - sd.amount
-                    ELSE sd.amount
-                END
-            ) as total_salary
-        FROM salary s
-            JOIN salary_details sd ON sd.salary_id = s.id
-            JOIN salary_component sc ON sc.id = sd.component_id
-        GROUP BY employee_id
-    ) employee_salary ON employee_salary.employee_id = e.id
-GROUP BY c.company_name;
---5.4 Top 3 highest paid employees (latest salary)
-SELECT CONCAT( e.first_name, ' ', e.last_name ) AS full_name, SUM(
-        CASE
-            WHEN sc.component_name = 'Deduction' THEN - sd.amount
-            ELSE sd.amount
-        END
-    ) AS total_salary
-FROM salary s
-    JOIN employee e ON e.id = s.employee_id
-    JOIN salary_details sd ON sd.salary_id = s.id
-    JOIN salary_component sc ON sc.id = sd.component_id
-WHERE s.id IN ( SELECT MAX(id) FROM salary
-        GROUP BY employee_id )
-GROUP BY e.id, e.first_name, e.last_name
-ORDER BY total_salary DESC
-LIMIT 3;
+-- 5.4 Top 3 highest paid employees (latest salary)
+SELECT  e.id,concat(e.first_name,' ',e.last_name) as full_name, s.net as total_salary FROM employee e
+JOIN salary s ON s.employee_id = e.id
+WHERE s.id IN (
+    SELECT MAX(id) FROM salary GROUP BY employee_id
+)
+ORDER BY total_salary DESC LIMIT 3;
 
---5.5 Salary range (max - min) for each salary component
-SELECT sc.component_name, MAX(sd.amount) - MIN(sd.amount) AS salary_range
-FROM salary_details sd
-    JOIN salary_component sc ON sc.id = sd.component_id
+-- 5.5 Salary range (max - min) for each salary component
+SELECT amount from salary_details;
+SELECT  sc.component_name, MAX(sd.amount) - MIN(sd.amount) AS salary_range FROM salary_details sd
+JOIN salary_component sc ON sc.id = sd.component_id
 GROUP BY sc.component_name;
 
---5.6 Employees hired in last 6 months with their salary details
-SELECT e.id, concat( e.first_name, ' ', e.last_name ) as full_name, sum(
-        CASE
-            WHEN sc.component_name = 'Deduction' THEN - sd.amount
-            ELSE sd.amount
-        END
-    ) as total_salary
-from employee e
-    JOIN salary s ON s.employee_id = e.id
-    JOIN salary_details sd ON sd.salary_id = s.id
-    JOIN salary_component sc ON sc.id = sd.component_id
-WHERE e.join_date >= CURRENT_DATE - INTERVAL '6 Months'
-GROUP BY
-    e.id, e.first_name, e.last_name;
+-- 5.6 Employees hired in last 6 months with their salary details
+SELECT e.id,concat(e.first_name,' ',e.last_name) as full_name,s.net FROM employee e
+JOIN salary s ON s.employee_id = e.id
+WHERE e.join_date >= CURRENT_DATE - INTERVAL '6 months';
 
-SELECT * FROM employee;
---5.7 Companies with no employees
-SELECT c.id, c.company_name
-FROM company c
-    LEFT JOIN employee e ON e.company_id = e.id
+-- 5.7 Companies with no employees
+SELECT c.company_name FROM company c
+LEFT JOIN employee e ON e.company_id = c.id
 WHERE e.id IS NULL;
---5.8 Full salary breakdown for a specific employee (parameterized)
-SELECT s.employee_id, sc.component_name, sd.amount
-FROM salary s
-    JOIN salary_details sd ON sd.salary_id = s.id
-    JOIN salary_component sc ON sc.id = sd.component_id
-WHERE s.employee_id =:employee_id;
 
---5.9 Year-wise salary count and total amount
-SELECT EXTRACT( YEAR FROM s.salary_month ) AS year,
-    COUNT(DISTINCT s.id) AS salary_count,
-    SUM(
-        CASE
-            WHEN sc.component_name = 'Deduction' THEN - sd.amount
-            ELSE sd.amount
-        END
-    ) AS total_amount
-FROM salary s
-    JOIN salary_details sd ON sd.salary_id = s.id
-    JOIN salary_component sc ON sc.id = sd.component_id
-GROUP BY year
-ORDER BY year;
---5.10 Employees earning more than average salary across all
-WITH employee_salary as (
-    SELECT s.employee_id, sum( CASE
-                    WHEN sc.component_name = 'Deduction' THEN - sd.amount
-                    ELSE sd.amount
-                END
-            ) as total_salary FROM salary s
-            JOIN salary_details sd ON sd.salary_id = s.id
-            JOIN salary_component sc ON sc.id = sd.component_id
-        GROUP BY
-            s.employee_id )
-SELECT e.id, concat( e.first_name, ' ', e.last_name) as full_name, es.total_salary
-FROM employee_salary es
-JOIN employee e ON e.id = es.employee_id
-WHERE es.total_salary > ( 
-        SELECT avg(total_salary)
-        from employee_salary );
+-- 5.8 Full salary breakdown for a specific employee (parameterized)
+SELECT  sc.component_name, sd.amount FROM salary s
+JOIN salary_details sd ON sd.salary_id = s.id
+JOIN salary_component sc ON sc.id = sd.component_id
+WHERE s.employee_id = $1;
+
+-- 5.9 Year-wise salary count and total amount
+SELECT  s.salary_year, COUNT(*) AS total_salary_records, SUM(s.net) AS total_amount FROM salary s
+GROUP BY salary_year
+ORDER BY salary_year DESC;
+
+-- 5.10 Employees earning more than average salary across all
+SELECT  e.id,concat(e.first_name,' ',e.last_name) as full_name,s.net FROM employee e
+JOIN salary s ON s.employee_id = e.id
+WHERE s.net > (
+    SELECT AVG(s.net) FROM salary s --(55572.727272727273) --> avg salary
+)
+ORDER BY s.net DESC; 
